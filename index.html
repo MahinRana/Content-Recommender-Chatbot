@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Content Recommender Chatbot</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .chat-bubble-user {
+            background-color: #3B82F6;
+            color: white;
+        }
+        .chat-bubble-bot {
+            background-color: #E5E7EB;
+            color: #1F2937;
+        }
+        .recommendation-card {
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+        .recommendation-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+        }
+        #chat-container::-webkit-scrollbar {
+            width: 6px;
+        }
+        #chat-container::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        #chat-container::-webkit-scrollbar-thumb {
+            background: #94a3b8;
+            border-radius: 3px;
+        }
+        #chat-container::-webkit-scrollbar-thumb:hover {
+            background: #64748b;
+        }
+        .tell-me-more-btn {
+            background-color: #10B981;
+            color: white;
+            padding: 6px 12px;
+            border-radius: 8px;
+            font-weight: 500;
+            margin-top: 12px;
+            display: inline-block;
+            transition: background-color 0.3s ease;
+        }
+        .tell-me-more-btn:hover {
+            background-color: #059669;
+        }
+        .header-btn {
+            padding: 0.5rem;
+            border-radius: 9999px;
+            transition: background-color 0.2s ease-in-out;
+        }
+        .header-btn:hover {
+            background-color: rgba(255, 255, 255, 0.2);
+        }
+    </style>
+</head>
+<body class="bg-gray-100 flex items-center justify-center min-h-screen">
+    <div class="w-full max-w-2xl mx-auto bg-white rounded-2xl shadow-2xl flex flex-col h-[90vh]">
+        <header class="bg-blue-600 text-white p-4 rounded-t-2xl shadow-md flex justify-between items-center">
+             <div class="w-1/4"></div> <!-- Spacer -->
+            <h1 class="text-2xl font-bold text-center w-1/2 whitespace-nowrap">Mood Recommender</h1>
+            <div class="w-1/4 flex justify-end items-center space-x-1">
+                <button id="summarize-btn" title="Summarize Chat" class="header-btn">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                    </svg>
+                </button>
+                <button id="clear-btn" title="Clear Chat" class="header-btn">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                    </svg>
+                </button>
+            </div>
+        </header>
+
+        <div id="chat-container" class="flex-1 p-6 overflow-y-auto">
+            <!-- Chat messages will be appended here -->
+        </div>
+        
+        <div id="loading-indicator" class="hidden p-4 text-center">
+            <div class="flex justify-center items-center">
+                 <svg class="animate-spin -ml-1 mr-3 h-5 w-5 text-blue-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+                <p id="loading-text" class="text-gray-600">Finding the perfect recommendations for you...</p>
+            </div>
+        </div>
+
+        <footer class="p-4 border-t border-gray-200 bg-white rounded-b-2xl">
+            <form id="chat-form" class="flex items-center space-x-4">
+                <input type="text" id="user-input" class="flex-1 p-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 transition" placeholder="Tell me your mood and a genre (e.g., 'happy and comedy')">
+                <button type="submit" class="bg-blue-600 text-white px-6 py-3 rounded-xl font-semibold hover:bg-blue-700 transition shadow-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500">
+                    Send
+                </button>
+            </form>
+        </footer>
+    </div>
+
+    <script>
+        const chatContainer = document.getElementById('chat-container');
+        const chatForm = document.getElementById('chat-form');
+        const userInput = document.getElementById('user-input');
+        const loadingIndicator = document.getElementById('loading-indicator');
+        const loadingText = document.getElementById('loading-text');
+        const clearBtn = document.getElementById('clear-btn');
+        const summarizeBtn = document.getElementById('summarize-btn');
+
+        let lastUserPrompt = '';
+        let conversationHistory = [];
+
+        const initialGreeting = "Hello! I can recommend books, movies, songs, and podcasts. What's your current mood and what genre are you interested in today?";
+
+        // Greet the user on page load
+        window.onload = () => {
+            addMessageToChat('bot', initialGreeting);
+        };
+
+        chatForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const message = userInput.value.trim();
+            if (!message) return;
+
+            lastUserPrompt = message;
+            addMessageToChat('user', message);
+            userInput.value = '';
+            setLoading(true, "Finding the perfect recommendations for you...");
+
+            try {
+                await getRecommendations(message);
+            } catch (error) {
+                console.error("Error fetching recommendations:", error);
+                addMessageToChat('bot', "Sorry, I encountered an error while fetching recommendations. Please try again.");
+            } finally {
+                setLoading(false);
+            }
+        });
+
+        clearBtn.addEventListener('click', () => {
+            chatContainer.innerHTML = '';
+            conversationHistory = [];
+            addMessageToChat('bot', initialGreeting);
+        });
+
+        summarizeBtn.addEventListener('click', async () => {
+            if (conversationHistory.length <= 2) {
+                addMessageToChat('bot', "There isn't much to summarize yet. Try asking for some recommendations first!");
+                return;
+            }
+            setLoading(true, "✨ Summarizing the conversation...");
+            try {
+                const formattedHistory = conversationHistory.map(entry => {
+                    const prefix = entry.sender === 'user' ? 'User' : 'Bot';
+                    return `${prefix}: ${entry.text}`;
+                }).join('\n');
+                
+                const prompt = `Briefly summarize the key points of the following conversation between a user and a recommendation bot:\n\n${formattedHistory}`;
+                const payload = { contents: [{ role: "user", parts: [{ text: prompt }] }] };
+                const apiKey = "";
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                if (!response.ok) throw new Error(`API request failed: ${response.statusText}`);
+                const result = await response.json();
+                if (result.candidates?.[0]?.content?.parts?.[0]?.text) {
+                    const summary = result.candidates[0].content.parts[0].text.replace(/\n/g, '<br>');
+                    addMessageToChat('bot', `Here's a summary of our chat:<br><br>${summary}`);
+                } else {
+                    addMessageToChat('bot', "I couldn't generate a summary at this time.");
+                }
+            } catch (error) {
+                console.error("Error summarizing chat:", error);
+                addMessageToChat('bot', "Sorry, I had trouble creating a summary.");
+            } finally {
+                setLoading(false);
+            }
+        });
+
+        function setLoading(isLoading, text = "") {
+            if (isLoading) {
+                loadingText.textContent = text;
+                loadingIndicator.classList.remove('hidden');
+            } else {
+                loadingIndicator.classList.add('hidden');
+            }
+             chatContainer.scrollTop = chatContainer.scrollHeight;
+        }
+
+        function addMessageToChat(sender, message) {
+            const messageElement = document.createElement('div');
+            messageElement.classList.add('mb-4', 'flex', sender === 'user' ? 'justify-end' : 'justify-start');
+            
+            const bubble = document.createElement('div');
+            bubble.classList.add('rounded-xl', 'p-4', 'max-w-lg', sender === 'user' ? 'chat-bubble-user' : 'chat-bubble-bot', 'shadow-md');
+            bubble.innerHTML = message;
+            
+            messageElement.appendChild(bubble);
+            chatContainer.appendChild(messageElement);
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+
+            // Add to conversation history for summary feature
+            const textContent = new DOMParser().parseFromString(message, "text/html").documentElement.textContent;
+            conversationHistory.push({ sender, text: textContent || message });
+        }
+
+        async function getRecommendations(prompt) {
+            const allCategories = {
+                books: { type: "ARRAY", items: { type: "OBJECT", properties: { "title": { "type": "STRING" }, "author": { "type": "STRING" } }, required: ["title", "author"]}},
+                movies: { type: "ARRAY", items: { type: "OBJECT", properties: { "title": { "type": "STRING" }, "year": { "type": "STRING" } }, required: ["title", "year"]}},
+                songs: { type: "ARRAY", items: { type: "OBJECT", properties: { "title": { "type": "STRING" }, "artist": { "type": "STRING" } }, required: ["title", "artist"]}},
+                podcasts: { type: "ARRAY", items: { type: "OBJECT", properties: { "title": { "type": "STRING" }, "host": { "type": "STRING" } }, required: ["title", "host"]}}
+            };
+
+            const lowerCasePrompt = prompt.toLowerCase();
+            let requestedCategories = Object.keys(allCategories)
+                .filter(cat => lowerCasePrompt.includes(cat) || lowerCasePrompt.includes(cat.slice(0, -1)));
+
+            if (requestedCategories.length === 0) {
+                requestedCategories = Object.keys(allCategories); // Default to all if none specified
+            } else {
+                // Remove duplicates that might occur from singular/plural matches
+                requestedCategories = [...new Set(requestedCategories)];
+            }
+            
+            const dynamicSchemaProperties = {};
+            requestedCategories.forEach(cat => {
+                dynamicSchemaProperties[cat] = allCategories[cat];
+            });
+
+            const categoriesString = requestedCategories.join(', ');
+            const generationPrompt = `Based on the mood and genre "${prompt}", recommend 2 items for each of the following categories: ${categoriesString}.`;
+
+            const payload = {
+                contents: [{ role: "user", parts: [{ text: generationPrompt }] }],
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "OBJECT",
+                        properties: dynamicSchemaProperties
+                    }
+                }
+            };
+            
+            const apiKey = ""; 
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+
+            const response = await fetch(apiUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            if (!response.ok) throw new Error(`API request failed with status ${response.status}`);
+            
+            const result = await response.json();
+
+            if (result.candidates && result.candidates[0].content?.parts?.[0]) {
+                const jsonText = result.candidates[0].content.parts[0].text;
+                const recommendations = JSON.parse(jsonText);
+                displayRecommendations(recommendations);
+            } else {
+                addMessageToChat('bot', "I couldn't find any recommendations for that. Could you try being a bit more specific about your mood or genre?");
+            }
+        }
+        
+        async function getMoreDetails(category, title, detail) {
+            setLoading(true, `✨ Getting more details on "${title}"...`);
+            let prompt = '';
+            switch(category) {
+                case 'book':
+                    prompt = `You recommended the book "${title}" by ${detail} for someone feeling "${lastUserPrompt}". Tell me more about it. Why is it a good fit for this mood/genre? Provide a short, engaging, and spoiler-free summary.`;
+                    break;
+                case 'movie':
+                    prompt = `You recommended the movie "${title}" (${detail}) for someone feeling "${lastUserPrompt}". Tell me more about it. Why is it a good fit for this mood/genre? Provide a short, engaging, and spoiler-free summary of the plot.`;
+                    break;
+                case 'song':
+                    prompt = `You recommended the song "${title}" by ${detail} for someone feeling "${lastUserPrompt}". Tell me more about it. Describe the song's vibe and explain why it's a good fit for this mood/genre.`;
+                    break;
+                case 'podcast':
+                    prompt = `You recommended the podcast "${title}" with host(s) ${detail} for someone feeling "${lastUserPrompt}". Tell me more about it. What is the podcast about and why is it a good fit for this mood/genre?`;
+                    break;
+            }
+
+            const payload = { contents: [{ role: "user", parts: [{ text: prompt }] }] };
+            const apiKey = "";
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+
+            try {
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                if (!response.ok) throw new Error(`API request failed: ${response.statusText}`);
+                const result = await response.json();
+                if (result.candidates?.[0]?.content?.parts?.[0]?.text) {
+                    const text = result.candidates[0].content.parts[0].text.replace(/\n/g, '<br>');
+                    addMessageToChat('bot', text);
+                } else {
+                    addMessageToChat('bot', `I couldn't find more details for "${title}".`);
+                }
+            } catch (error) {
+                console.error("Error fetching details:", error);
+                addMessageToChat('bot', "Sorry, I had trouble getting more details. Please try again.");
+            } finally {
+                setLoading(false);
+            }
+        }
+
+        function displayRecommendations(recs) {
+            let html = '<div class="space-y-6">';
+            
+            const createCard = (item, category, title, detail, detailLabel) => {
+                const titleArg = JSON.stringify(item[title]);
+                const detailArg = JSON.stringify(item[detail]);
+
+                return `<div class="recommendation-card bg-white p-4 rounded-lg border border-gray-200">
+                            <p class="font-bold text-gray-900">${item[title]}</p>
+                            <p class="text-sm text-gray-600">${detailLabel} ${item[detail]}</p>
+                            <button onclick="getMoreDetails('${category}', ${titleArg}, ${detailArg})" class="tell-me-more-btn">✨ Tell me more</button>
+                        </div>`;
+            }
+
+            if (recs.books?.length > 0) {
+                html += '<div><h3 class="text-xl font-semibold mb-3 text-gray-800">📚 Books</h3><div class="grid grid-cols-1 md:grid-cols-2 gap-4">';
+                recs.books.forEach(item => html += createCard(item, 'book', 'title', 'author', 'by'));
+                html += '</div></div>';
+            }
+
+            if (recs.movies?.length > 0) {
+                html += '<div><h3 class="text-xl font-semibold mb-3 text-gray-800">🎬 Movies</h3><div class="grid grid-cols-1 md:grid-cols-2 gap-4">';
+                recs.movies.forEach(item => html += createCard(item, 'movie', 'title', 'year', ''));
+                html += '</div></div>';
+            }
+
+            if (recs.songs?.length > 0) {
+                html += '<div><h3 class="text-xl font-semibold mb-3 text-gray-800">🎵 Songs</h3><div class="grid grid-cols-1 md:grid-cols-2 gap-4">';
+                recs.songs.forEach(item => html += createCard(item, 'song', 'title', 'artist', 'by'));
+                html += '</div></div>';
+            }
+
+            if (recs.podcasts?.length > 0) {
+                html += '<div><h3 class="text-xl font-semibold mb-3 text-gray-800">🎙️ Podcasts</h3><div class="grid grid-cols-1 md:grid-cols-2 gap-4">';
+                recs.podcasts.forEach(item => html += createCard(item, 'podcast', 'title', 'host', 'with'));
+                html += '</div></div>';
+            }
+            
+            html += '</div>';
+
+            if(html === '<div class="space-y-6"></div>') {
+                addMessageToChat('bot', "I couldn't find anything matching your request. How about trying another mood or genre?");
+            } else {
+                 addMessageToChat('bot', `Here are some recommendations for you:<br><br>${html}`);
+            }
+        }
+    </script>
+</body>
+</html>
+
